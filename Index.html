@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Simulador PID - Laboratório TIC-101</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #121212; color: #eee; margin: 0; overflow-x: hidden; }
+        .main-wrapper { display: flex; flex-direction: column; align-items: center; padding: 20px; position: relative; min-height: 100vh; }
+        .container { width: 1050px; background: #222; padding: 20px; border-radius: 12px; border: 2px solid #444; position: relative; padding-bottom: 50px; }
+        
+        .header { text-align: center; margin-bottom: 20px; }
+        .top-display { display: flex; gap: 15px; margin-bottom: 15px; }
+        .ihm-panel { flex: 1; background: #000; padding: 12px; border-radius: 8px; border-top: 4px solid #444; display: flex; justify-content: space-between; }
+        .ihm-panel.A { border-color: #00ff00; }
+        .ihm-panel.B { border-color: #0088ff; }
+        .col { text-align: center; flex: 1; }
+        .tag { font-size: 0.65em; color: #888; display: block; }
+        .val { font-size: 1.2em; font-weight: bold; font-family: monospace; }
+        .A .val { color: #00ff00; } .B .val { color: #0088ff; }
+
+        .chart-container { background: #1a1a1a; height: 350px; border-radius: 8px; margin-bottom: 15px; padding: 10px; border: 1px solid #333; }
+
+        .controls-grid { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 15px; margin-bottom: 15px; }
+        .panel { background: #333; padding: 15px; border-radius: 8px; border: 1px solid #444; }
+        h3 { font-size: 0.8em; text-transform: uppercase; color: #aaa; margin: 0 0 10px 0; border-bottom: 1px solid #444; padding-bottom: 5px; }
+        .input-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.85em; }
+        input[type=number] { background: #111; color: #fff; border: 1px solid #555; width: 65px; text-align: center; border-radius: 3px; padding: 2px; }
+        input[type=range] { width: 100%; cursor: pointer; }
+
+        .reset-zone { display: flex; justify-content: center; padding: 10px; border-top: 1px solid #444; margin-bottom: 10px; }
+        .btn-reset { background: #e67e22; color: white; border: none; padding: 10px 25px; border-radius: 5px; cursor: pointer; font-weight: bold; text-transform: uppercase; transition: 0.2s; }
+        .btn-reset:hover { background: #d35400; transform: scale(1.03); }
+
+        /* Rodapé de Créditos */
+        .footer-credits { position: absolute; bottom: 15px; right: 20px; font-size: 0.75em; color: #666; font-style: italic; }
+
+        /* Aba Lateral */
+        .theory-drawer { position: fixed; right: -420px; top: 0; width: 400px; height: 100%; background: #1a1a1a; box-shadow: -5px 0 15px rgba(0,0,0,0.5); transition: 0.3s; z-index: 1000; padding: 25px; overflow-y: auto; border-left: 4px solid #0088ff; }
+        .theory-drawer.open { right: 0; }
+        .theory-btn { position: fixed; right: 20px; top: 20px; background: #0088ff; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; z-index: 1001; }
+        .close-btn { background: #ff4d4d; color: white; border: none; padding: 5px 10px; cursor: pointer; float: right; border-radius: 3px; }
+        .formula-box { background: #252525; padding: 15px; border-radius: 8px; margin: 15px 0; border: 1px solid #444; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+
+<button class="theory-btn" onclick="toggleDrawer()">📖 Guia Teórico</button>
+
+<div class="theory-drawer" id="drawer">
+    <button class="close-btn" onclick="toggleDrawer()">X</button>
+    <h2>Fundamentos Matemáticos</h2>
+    <hr style="border-color:#333">
+    
+    <div class="formula-box">
+        <strong>1. Forma de Ganhos Independente</strong>
+        $${MV(t) = K_p \cdot e(t) + K_i \int e(t) dt + K_d \frac{de(t)}{dt}}$$
+    </div>
+
+    <div class="formula-box">
+        <strong>2. Forma de Tempos (Ideal/ISA)</strong>
+        $${MV(t) = K_p \left( e(t) + \frac{1}{T_i} \int e(t) dt + T_d \frac{de(t)}{dt} \right)}$$
+    </div>
+
+    <h4>Conversão:</h4>
+    <ul>
+        <li>\(K_i = K_p / T_i\)</li>
+        <li>\(K_d = K_p \cdot T_d\)</li>
+    </ul>
+</div>
+
+<div class="main-wrapper">
+    <div class="container">
+        <div class="header"><h1>Laboratório de Controle Comparativo</h1></div>
+
+        <div class="top-display">
+            <div class="ihm-panel A">
+                <div class="col"><span class="tag">PV A</span><span id="pvA_txt" class="val">25.0</span>°C</div>
+                <div class="col"><span class="tag">MV A</span><span id="mvA_txt" class="val">0</span>%</div>
+                <div class="col"><span class="tag">ERRO A</span><span id="errA_txt" class="val">0.0</span></div>
+            </div>
+            <div class="ihm-panel B">
+                <div class="col"><span class="tag">PV B</span><span id="pvB_txt" class="val">25.0</span>°C</div>
+                <div class="col"><span class="tag">MV B</span><span id="mvB_txt" class="val">0</span>%</div>
+                <div class="col"><span class="tag">ERRO B</span><span id="errB_txt" class="val">0.0</span></div>
+            </div>
+        </div>
+
+        <div class="chart-container"><canvas id="mainChart"></canvas></div>
+
+        <div class="controls-grid">
+            <div class="panel">
+                <h3>Operação</h3>
+                <div class="input-row">Setpoint: <b id="sp_l" style="color:red">80</b>°C</div>
+                <input type="range" id="sp_in" min="20" max="130" value="80">
+                <div class="input-row" style="margin-top:10px;">Carga: <b id="ld_l" style="color:orange">10</b>%</div>
+                <input type="range" id="ld_in" min="0" max="100" value="10">
+                <div style="margin-top:15px; border-top:1px solid #444; padding-top:10px;">
+                    <select id="mode_selector" onchange="convertAllValues()" style="background:#111; color:#0f0; border:1px solid #555; width:100%;">
+                        <option value="gain" selected>Ganhos (Ki / Kd)</option>
+                        <option value="time">Tempos (Ti / Td)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>Sintonia (Enter para Aplicar)</h3>
+                <div style="display:flex; gap:10px;">
+                    <div style="flex:1">
+                        <b style="color:#0f0; font-size:0.75em;">MALHA A</b>
+                        <div class="input-row">Kp: <input type="number" id="kp1" value="2"></div>
+                        <div class="input-row"><span id="lbl_i1">Ki</span>: <input type="number" id="i1" value="0.2"></div>
+                        <div class="input-row"><span id="lbl_d1">Kd</span>: <input type="number" id="d1" value="0.00"></div>
+                    </div>
+                    <div style="flex:1; border-left:1px solid #444; padding-left:10px;">
+                        <b style="color:#0088ff; font-size:0.75em;">MALHA B</b>
+                        <div class="input-row">Kp: <input type="number" id="kp2" value="2"></div>
+                        <div class="input-row"><span id="lbl_i2">Ki</span>: <input type="number" id="i2" value="0.05"></div>
+                        <div class="input-row"><span id="lbl_d2">Kd</span>: <input type="number" id="d2" value="0.00"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>Hardware</h3>
+                <div class="input-row">Ganho (K): <input type="number" id="ka" value="1.2"></div>
+                <div class="input-row">Inércia (τ): <input type="number" id="ta" value="15"></div>
+                <hr style="border:0; border-top:1px solid #444;">
+                <div class="input-row">Ganho (K): <input type="number" id="kb" value="1.2"></div>
+                <div class="input-row">Inércia (τ): <input type="number" id="tb" value="15"></div>
+            </div>
+        </div>
+
+        <div class="reset-zone">
+            <button class="btn-reset" onclick="resetProcess()">Reiniciar Simulação (25°C)</button>
+        </div>
+
+        <div class="footer-credits">
+            developed by Celso Murilo dos Santos - UFMS
+        </div>
+    </div>
+</div>
+
+<script>
+    function toggleDrawer() { document.getElementById('drawer').classList.toggle('open'); }
+    
+    let state = { kp1: 2, i1: 0.2, d1: 0.0, kp2: 2, i2: 0.05, d2: 0.0 };
+    const dt = 0.1;
+    let pvA = 25, pvB = 25, intA = 0, intB = 0, lastEA = 0, lastEB = 0, time = 0;
+
+    function applyValues() {
+        state.kp1 = parseFloat(document.getElementById('kp1').value) || 0;
+        state.i1 = parseFloat(document.getElementById('i1').value) || 0.0001;
+        state.d1 = parseFloat(document.getElementById('d1').value) || 0;
+        state.kp2 = parseFloat(document.getElementById('kp2').value) || 0;
+        state.i2 = parseFloat(document.getElementById('i2').value) || 0.0001;
+        state.d2 = parseFloat(document.getElementById('d2').value) || 0;
+    }
+
+    function convertAllValues() {
+        const mode = document.getElementById('mode_selector').value;
+        ['1', '2'].forEach(id => {
+            let kp = parseFloat(document.getElementById('kp' + id).value);
+            let valI = parseFloat(document.getElementById('i' + id).value);
+            let valD = parseFloat(document.getElementById('d' + id).value);
+            if (mode === 'time') {
+                document.getElementById('i' + id).value = (kp / valI).toFixed(2);
+                document.getElementById('d' + id).value = (valD / kp).toFixed(2);
+                document.getElementById('lbl_i' + id).innerText = 'Ti'; document.getElementById('lbl_d' + id).innerText = 'Td';
+            } else {
+                document.getElementById('i' + id).value = (kp / valI).toFixed(3);
+                document.getElementById('d' + id).value = (kp * valD).toFixed(3);
+                document.getElementById('lbl_i' + id).innerText = 'Ki'; document.getElementById('lbl_d' + id).innerText = 'Kd';
+            }
+        });
+        applyValues();
+    }
+
+    function resetProcess() {
+        pvA = 25; pvB = 25; intA = 0; intB = 0; lastEA = 0; lastEB = 0; time = 0;
+        chart.data.labels = []; chart.data.datasets.forEach(d => d.data = []); chart.update();
+    }
+
+    document.querySelectorAll('input[type=number]').forEach(input => {
+        input.addEventListener('keydown', (e) => { if(e.key === 'Enter') { applyValues(); input.blur(); } });
+        input.addEventListener('blur', () => applyValues());
+    });
+
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    const chart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [
+            { label: 'Malha A (PV)', borderColor: '#0f0', data: [], pointRadius: 0, fill: false },
+            { label: 'Malha B (PV)', borderColor: '#08f', data: [], pointRadius: 0, fill: false },
+            { label: 'Setpoint', borderColor: '#f44', data: [], borderDash: [5,5], pointRadius: 0, fill: false }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, animation: false, scales: { y: { min: 15, max: 140 } } }
+    });
+
+    setInterval(() => {
+        const mode = document.getElementById('mode_selector').value;
+        const SP = parseFloat(document.getElementById('sp_in').value);
+        const LOAD = parseFloat(document.getElementById('ld_in').value);
+
+        const runPID = (pv, acc, lastE, kp, vI, vD) => {
+            let e = SP - pv;
+            let n_acc = acc + e * dt;
+            let der = (e - lastE) / dt;
+            let mv = (mode === 'gain') ? (kp * e + vI * n_acc + vD * der) : kp * (e + (1/vI) * n_acc + vD * der);
+            return { mv: Math.max(0, Math.min(100, mv)), err: e, acc: n_acc };
+        };
+
+        const rA = runPID(pvA, intA, lastEA, state.kp1, state.i1, state.d1);
+        const rB = runPID(pvB, intB, lastEB, state.kp2, state.i2, state.d2);
+        intA = rA.acc; lastEA = rA.err; intB = rB.acc; lastEB = rB.err;
+
+        const proc = (pv, mv, k_id, t_id) => {
+            let k = parseFloat(document.getElementById(k_id).value), t = parseFloat(document.getElementById(t_id).value);
+            return pv + ((k * (mv - LOAD * 0.7) + 25) - pv) / t * dt;
+        };
+
+        pvA = proc(pvA, rA.mv, 'ka', 'ta'); pvB = proc(pvB, rB.mv, 'kb', 'tb');
+
+        document.getElementById('pvA_txt').innerText = pvA.toFixed(1);
+        document.getElementById('errA_txt').innerText = rA.err.toFixed(1);
+        document.getElementById('mvA_txt').innerText = rA.mv.toFixed(0);
+        document.getElementById('pvB_txt').innerText = pvB.toFixed(1);
+        document.getElementById('errB_txt').innerText = rB.err.toFixed(1);
+        document.getElementById('mvB_txt').innerText = rB.mv.toFixed(0);
+        document.getElementById('sp_l').innerText = SP; document.getElementById('ld_l').innerText = LOAD;
+
+        time += dt;
+        if (Math.round(time * 10) % 2 === 0) {
+            chart.data.labels.push(time.toFixed(1));
+            chart.data.datasets[0].data.push(pvA); chart.data.datasets[1].data.push(pvB); chart.data.datasets[2].data.push(SP);
+            if (chart.data.labels.length > 200) { chart.data.labels.shift(); chart.data.datasets.forEach(d => d.data.shift()); }
+            chart.update('none');
+        }
+    }, 100);
+</script>
+</body>
+</html>
